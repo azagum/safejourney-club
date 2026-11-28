@@ -3,7 +3,7 @@ export default function VitrinePage() {
     <div className="sj-vitrine-shot">
 <header className="sj-vitrine-realnav">
   <a href="/club#overview">Overview</a>
-  <a href="/club#esim">eSIM</a>
+  <a href="/esim">eSIM</a>
   <a href="/club#stays">Stays</a>
   <a href="/club#membership">Membership</a>
   <a href="/club?signin=1">Sign in</a>

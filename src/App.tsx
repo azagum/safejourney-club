@@ -8,6 +8,7 @@ import ClubProgressJar from "./components/ClubProgressJar";<ClubProgressJar
 import UaClubPage from "./UaClubPage";
 import InsuranceUaPage from "./InsuranceUa";
 import VitrinePage from "./VitrinePage";
+import EsimPage from "./EsimPage";
 import CookieBanner from "./CookieBanner";
 import "./index.css";
 
@@ -1444,6 +1445,9 @@ if (changed) {
   if (window.location.pathname === "/ua") {
     return <UaClubPage />;
   }
+  if (path === "/esim" || path === "/esim/") {
+    return <EsimPage />;
+}
   return (
     <div className="sj-layout">
       <Navbar onJoinClick={handleOpenJoin} onSignInClick={() => setIsSignInOpen(true)} />
