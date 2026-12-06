@@ -9,6 +9,8 @@ interface EsimPackage {
   dataLimitInGB: number;
   minDays: number;
   maxDays: number;
+  retailPriceInCents: number;
+  currency: string;
 }
 
 interface PackagesResponse {
@@ -145,7 +147,17 @@ export default function EsimPage() {
           a.maxDays - b.maxDays
     );
 
-  function formatValidity(plan: EsimPackage) {
+  function formatPrice(plan: EsimPackage) {
+  if (!Number.isSafeInteger(plan.retailPriceInCents)) {
+    return "Price unavailable";
+  }
+
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: plan.currency || "USD",
+  }).format(plan.retailPriceInCents / 100);
+}
+    function formatValidity(plan: EsimPackage) {
     if (plan.minDays === plan.maxDays) {
       return `${plan.maxDays} days`;
     }
@@ -311,7 +323,9 @@ export default function EsimPage() {
                     <div className="sje-validity">
                       {formatValidity(plan)}
                     </div>
-
+                    <div className="sje-price">
+                      {formatPrice(plan)}
+                    </div>
                     <div className="sje-plan-details">
                       <span>Mobile data</span>
                       <span>Digital eSIM</span>
@@ -345,7 +359,9 @@ export default function EsimPage() {
               </h3>
 
               <p>{formatValidity(selectedPlan)}</p>
-
+              <div className="sje-price">
+                 {formatPrice(selectedPlan)}
+              </div>
               <button className="sje-button" disabled>
                 Checkout coming soon
               </button>
