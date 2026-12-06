@@ -1,7 +1,7 @@
 
 import { useEffect, useState } from "react";
 import "./EsimPage.css";
-
+import EsimCheckout from "./components/EsimCheckout";
 interface EsimPackage {
   id: string;
   destination: string;
@@ -694,14 +694,10 @@ export default function EsimPage() {
                 {formatPrice(selectedPlan)}
               </div>
 
-              <button className="sje-button" disabled>
-                Checkout coming soon
-              </button>
-
-              <small>
-                Online purchasing is not yet available.
-                No payment will be taken.
-              </small>
+              <EsimCheckout
+              key={selectedPlan.id}
+              plan={selectedPlan}
+              />
             </div>
           )}
         </section>
