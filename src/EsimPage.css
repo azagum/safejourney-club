@@ -467,3 +467,100 @@
   font-size: 36px;
   margin-bottom: 20px;
 }
+
+.sje-destination-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+}
+
+.sje-country-flag {
+  display: inline-block;
+  width: 26px;
+  height: 18px;
+  object-fit: cover;
+  border-radius: 3px;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.sje-region-icon {
+  display: inline-block;
+  font-size: 20px;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.sje-country {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  text-align: left;
+}
+
+.sje-country > span:last-child {
+  overflow-wrap: anywhere;
+}
+
+.sje-view-all {
+  display: block;
+  width: 100%;
+  margin-top: 18px;
+  padding: 12px 16px;
+  background: transparent;
+  color: #c6a15b;
+  border: 1px solid rgba(198, 161, 91, 0.4);
+  border-radius: 8px;
+  cursor: pointer;
+  font: inherit;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.sje-view-all:hover {
+  background: rgba(198, 161, 91, 0.08);
+  border-color: #c6a15b;
+}
+
+.sje-plans-heading h2 .sje-country-flag,
+.sje-selection h3 .sje-country-flag {
+  width: 30px;
+  height: 20px;
+  margin-right: 5px;
+}
+
+.sje-coverage {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid rgba(198, 161, 91, 0.25);
+  border-radius: 8px;
+  color: #c6a15b;
+  background: rgba(198, 161, 91, 0.04);
+}
+
+.sje-coverage summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.sje-coverage p {
+  margin: 12px 0 0;
+  color: #b5ab98;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+@media (max-width: 600px) {
+  .sje-destination-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .sje-country-flag {
+    width: 22px;
+    height: 15px;
+  }
+}

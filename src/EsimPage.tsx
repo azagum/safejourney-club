@@ -19,42 +19,184 @@ interface PackagesResponse {
   afterCursor?: string | null;
 }
 
-const destinations = [
-  { code: "IRL", name: "Ireland", flag: "🇮🇪" },
-  { code: "GBR", name: "United Kingdom", flag: "🇬🇧" },
-  { code: "USA", name: "United States", flag: "🇺🇸" },
-  { code: "UKR", name: "Ukraine", flag: "🇺🇦" },
-  { code: "CAN", name: "Canada", flag: "🇨🇦" },
-  { code: "MEX", name: "Mexico", flag: "🇲🇽" },
-  { code: "ESP", name: "Spain", flag: "🇪🇸" },
-  { code: "FRA", name: "France", flag: "🇫🇷" },
-  { code: "DEU", name: "Germany", flag: "🇩🇪" },
-  { code: "ITA", name: "Italy", flag: "🇮🇹" },
-  { code: "PRT", name: "Portugal", flag: "🇵🇹" },
-  { code: "POL", name: "Poland", flag: "🇵🇱" },
-  { code: "TUR", name: "Türkiye", flag: "🇹🇷" },
-  { code: "ARE", name: "United Arab Emirates", flag: "🇦🇪" },
-  { code: "THA", name: "Thailand", flag: "🇹🇭" },
-  { code: "JPN", name: "Japan", flag: "🇯🇵" },
-  { code: "NIC", name: "Nicaragua", flag: "🇳🇮" },
-  { code: "PER", name: "Peru", flag: "🇵🇪" },
-  { code: "BRA", name: "Brazil", flag: "🇧🇷" },
-  { code: "JAM", name: "Jamaica", flag: "🇯🇲" },
-  { code: "DOM", name: "Dominican Republic", flag: "🇩🇴" },
-  { code: "ABW", name: "Aruba", flag: "🇦🇼" },
-  { code: "CYM", name: "Cayman Islands", flag: "🇰🇾" },
-  { code: "ISL", name: "Iceland", flag: "🇮🇸" },
+interface Destination {
+  code: string;
+  name: string;
+  iso2: string;
+  supportedCountries: string[];
+  isRegional: boolean;
+}
+
+interface DestinationsResponse {
+  success: boolean;
+  count: number;
+  destinations: Destination[];
+}
+
+const defaultDestination: Destination = {
+  code: "IRL",
+  name: "Ireland",
+  iso2: "IE",
+  supportedCountries: ["Ireland"],
+  isRegional: false,
+};
+
+const popularCodes = [
+  "IRL", "GBR", "USA", "UKR",
+  "CAN", "MEX", "ESP", "FRA",
+  "DEU", "ITA", "PRT", "POL",
+  "TUR", "ARE", "THA", "JPN",
+  "NIC", "PER", "BRA", "JAM",
+  "DOM", "ABW", "CYM", "ISL",
 ];
+
+function DestinationFlag({
+  destination,
+}: {
+  destination: Destination;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  if (
+    destination.isRegional ||
+    !/^[A-Z]{2}$/i.test(destination.iso2)
+  ) {
+    return (
+      <span className="sje-region-icon" aria-hidden="true">
+        🌐
+      </span>
+    );
+  }
+
+  if (failed) {
+    return (
+      <span className="sje-flag">
+        {destination.iso2}
+      </span>
+    );
+  }
+
+  return (
+    <img
+      className="sje-country-flag"
+      src={`https://flagcdn.com/w80/${destination.iso2.toLowerCase()}.png`}
+      alt=""
+      loading="lazy"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
+function formatPrice(plan: EsimPackage) {
+  if (
+    !Number.isSafeInteger(plan.retailPriceInCents) ||
+    plan.retailPriceInCents <= 0
+  ) {
+    return "Price unavailable";
+  }
+
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: plan.currency || "USD",
+  }).format(plan.retailPriceInCents / 100);
+}
+
+function formatValidity(plan: EsimPackage) {
+  if (plan.minDays === plan.maxDays) {
+    return `${plan.maxDays} days`;
+  }
+
+  if (plan.minDays === 0) {
+    return `Up to ${plan.maxDays} days`;
+  }
+
+  return `${plan.minDays}–${plan.maxDays} days`;
+}
 
 export default function EsimPage() {
   const [search, setSearch] = useState("");
-  const [destination, setDestination] = useState(destinations[0]);
-  const [packages, setPackages] = useState<EsimPackage[]>([]);
-  const [planType, setPlanType] = useState<"fixed" | "unlimited">("fixed");
-  const [selectedPlan, setSelectedPlan] = useState<EsimPackage | null>(null);
+
+  const [destinations, setDestinations] = useState<
+    Destination[]
+  >([]);
+
+  const [destination, setDestination] =
+    useState<Destination>(defaultDestination);
+
+  const [destinationType, setDestinationType] =
+    useState<"countries" | "regional">("countries");
+
+  const [showAll, setShowAll] = useState(false);
+
+  const [destinationsLoading, setDestinationsLoading] =
+    useState(true);
+
+  const [destinationsError, setDestinationsError] =
+    useState("");
+
+  const [destinationsRetry, setDestinationsRetry] =
+    useState(0);
+
+  const [packages, setPackages] =
+    useState<EsimPackage[]>([]);
+
+  const [planType, setPlanType] =
+    useState<"fixed" | "unlimited">("fixed");
+
+  const [selectedPlan, setSelectedPlan] =
+    useState<EsimPackage | null>(null);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadDestinations() {
+      setDestinationsLoading(true);
+      setDestinationsError("");
+
+      try {
+        const response = await fetch(
+          "/api/esim/destinations",
+          { signal: controller.signal }
+        );
+
+        if (!response.ok) {
+          throw new Error("Unable to load destinations.");
+        }
+
+        const data =
+          (await response.json()) as DestinationsResponse;
+
+        if (
+          !data.success ||
+          !Array.isArray(data.destinations)
+        ) {
+          throw new Error("Invalid destinations response.");
+        }
+
+        if (!controller.signal.aborted) {
+          setDestinations(data.destinations);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setDestinationsError(
+            "Destinations could not be loaded. Please try again."
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setDestinationsLoading(false);
+        }
+      }
+    }
+
+    void loadDestinations();
+
+    return () => controller.abort();
+  }, [destinationsRetry]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -88,9 +230,13 @@ export default function EsimPage() {
             throw new Error("Unable to load plans.");
           }
 
-          const data = (await response.json()) as PackagesResponse;
+          const data =
+            (await response.json()) as PackagesResponse;
 
-          if (!data.success || !Array.isArray(data.packages)) {
+          if (
+            !data.success ||
+            !Array.isArray(data.packages)
+          ) {
             throw new Error("Invalid package response.");
           }
 
@@ -101,6 +247,7 @@ export default function EsimPage() {
             if (seenCursors.has(cursor)) {
               throw new Error("Invalid pagination response.");
             }
+
             seenCursors.add(cursor);
           }
         } while (cursor);
@@ -108,13 +255,17 @@ export default function EsimPage() {
         if (!controller.signal.aborted) {
           setPackages(
             Array.from(
-              new Map(allPackages.map((p) => [p.id, p])).values()
+              new Map(
+                allPackages.map((p) => [p.id, p])
+              ).values()
             )
           );
         }
       } catch {
         if (!controller.signal.aborted) {
-          setError("Plans could not be loaded. Please try again.");
+          setError(
+            "Plans could not be loaded. Please try again."
+          );
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -128,11 +279,54 @@ export default function EsimPage() {
     return () => controller.abort();
   }, [destination.code, retry]);
 
-  const filteredDestinations = destinations.filter(
-    (item) =>
-      item.name.toLowerCase().includes(search.toLowerCase().trim()) ||
-      item.code.toLowerCase().includes(search.toLowerCase().trim())
-  );
+  const query = search.toLowerCase().trim();
+
+  const countryCount = destinations.filter(
+    (item) => !item.isRegional
+  ).length;
+
+  const regionalCount = destinations.filter(
+    (item) => item.isRegional
+  ).length;
+
+  const filteredDestinations = destinations
+    .filter((item) =>
+      destinationType === "regional"
+        ? item.isRegional
+        : !item.isRegional
+    )
+    .filter(
+      (item) =>
+        item.name.toLowerCase().includes(query) ||
+        item.code.toLowerCase().includes(query) ||
+        item.iso2.toLowerCase().includes(query) ||
+        (
+          item.isRegional &&
+          item.supportedCountries.some((country) =>
+            country.toLowerCase().includes(query)
+          )
+        )
+    )
+    .sort((a, b) => {
+      if (!query && destinationType === "countries") {
+        const indexA = popularCodes.indexOf(a.code);
+        const indexB = popularCodes.indexOf(b.code);
+
+        const rankA = indexA === -1 ? 999 : indexA;
+        const rankB = indexB === -1 ? 999 : indexB;
+
+        if (rankA !== rankB) {
+          return rankA - rankB;
+        }
+      }
+
+      return a.name.localeCompare(b.name);
+    });
+
+  const visibleDestinations =
+    showAll || query || destinationType === "regional"
+      ? filteredDestinations
+      : filteredDestinations.slice(0, 24);
 
   const filteredPackages = packages
     .filter((item) =>
@@ -147,26 +341,16 @@ export default function EsimPage() {
           a.maxDays - b.maxDays
     );
 
-  function formatPrice(plan: EsimPackage) {
-  if (!Number.isSafeInteger(plan.retailPriceInCents)) {
-    return "Price unavailable";
-  }
-
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: plan.currency || "USD",
-  }).format(plan.retailPriceInCents / 100);
-}
-    function formatValidity(plan: EsimPackage) {
-    if (plan.minDays === plan.maxDays) {
-      return `${plan.maxDays} days`;
+  function selectDestination(item: Destination) {
+    if (item.code !== destination.code) {
+      setLoading(true);
+      setPackages([]);
+      setError("");
+      setSelectedPlan(null);
+      setPlanType("fixed");
     }
 
-    if (plan.minDays === 0) {
-      return `Up to ${plan.maxDays} days`;
-    }
-
-    return `${plan.minDays}–${plan.maxDays} days`;
+    setDestination(item);
   }
 
   return (
@@ -192,7 +376,8 @@ export default function EsimPage() {
           <h1>Stay connected.<br />Everywhere.</h1>
 
           <p>
-            Discover travel eSIM data plans for your next destination.
+            Discover travel eSIM data plans for your
+            next destination.
           </p>
 
           <div className="sje-benefits">
@@ -209,47 +394,153 @@ export default function EsimPage() {
             className="sje-search"
             type="search"
             aria-label="Search destination"
-            placeholder="Search your destination..."
+            placeholder="Search country or region..."
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) =>
+              setSearch(event.target.value)
+            }
           />
 
-          <div className="sje-country-grid">
-            {filteredDestinations.map((item) => (
+          <div className="sje-destination-toolbar">
+            <div className="sje-tabs">
               <button
-                key={item.code}
                 type="button"
-                aria-pressed={destination.code === item.code}
-                className={`sje-country ${
-                  destination.code === item.code ? "active" : ""
-                }`}
+                aria-pressed={
+                  destinationType === "countries"
+                }
+                className={
+                  destinationType === "countries"
+                    ? "active"
+                    : ""
+                }
                 onClick={() => {
-                  setDestination(item);
-                  setSelectedPlan(null);
+                  setDestinationType("countries");
+                  setShowAll(false);
                 }}
               >
-                <span className="sje-flag">{item.flag}</span>
-                <span>{item.name}</span>
+                Countries ({countryCount})
               </button>
-            ))}
+
+              <button
+                type="button"
+                aria-pressed={
+                  destinationType === "regional"
+                }
+                className={
+                  destinationType === "regional"
+                    ? "active"
+                    : ""
+                }
+                onClick={() => {
+                  setDestinationType("regional");
+                  setShowAll(false);
+                }}
+              >
+                Regional ({regionalCount})
+              </button>
+            </div>
+
+            {!destinationsLoading &&
+              !destinationsError && (
+                <span className="sje-count">
+                  {destinations.length} destinations
+                </span>
+              )}
           </div>
 
-          {filteredDestinations.length === 0 && (
-            <p className="sje-message">
-              No matching destination in our current catalogue.
-            </p>
+          {destinationsLoading && (
+            <div className="sje-message" role="status">
+              Loading destinations...
+            </div>
           )}
+
+          {destinationsError && (
+            <div className="sje-message" role="alert">
+              <p>{destinationsError}</p>
+
+              <button
+                type="button"
+                className="sje-button"
+                onClick={() =>
+                  setDestinationsRetry((value) => value + 1)
+                }
+              >
+                Try again
+              </button>
+            </div>
+          )}
+
+          {!destinationsLoading &&
+            !destinationsError && (
+              <>
+                <div className="sje-country-grid">
+                  {visibleDestinations.map((item) => (
+                    <button
+                      key={item.code}
+                      type="button"
+                      aria-pressed={
+                        destination.code === item.code
+                      }
+                      className={`sje-country ${
+                        destination.code === item.code
+                          ? "active"
+                          : ""
+                      }`}
+                      onClick={() =>
+                        selectDestination(item)
+                      }
+                    >
+                      <DestinationFlag
+                        destination={item}
+                      />
+
+                      <span>{item.name}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {visibleDestinations.length === 0 && (
+                  <p className="sje-message">
+                    No matching destination.
+                  </p>
+                )}
+
+                {!query &&
+                  destinationType === "countries" &&
+                  filteredDestinations.length > 24 && (
+                    <button
+                      type="button"
+                      className="sje-view-all"
+                      onClick={() =>
+                        setShowAll((value) => !value)
+                      }
+                    >
+                      {showAll
+                        ? "Show popular destinations"
+                        : `View all ${countryCount} destinations`}
+                    </button>
+                  )}
+              </>
+            )}
         </section>
 
         <section className="sje-plans">
           <div className="sje-plans-heading">
-            <h2>{destination.flag} {destination.name} eSIM</h2>
+            <h2>
+              <DestinationFlag
+                key={destination.code}
+                destination={destination}
+              />{" "}
+              {destination.name} eSIM
+            </h2>
 
             <div className="sje-tabs">
               <button
                 type="button"
                 aria-pressed={planType === "fixed"}
-                className={planType === "fixed" ? "active" : ""}
+                className={
+                  planType === "fixed" ? "active" : ""
+                }
                 onClick={() => {
                   setPlanType("fixed");
                   setSelectedPlan(null);
@@ -261,7 +552,9 @@ export default function EsimPage() {
               <button
                 type="button"
                 aria-pressed={planType === "unlimited"}
-                className={planType === "unlimited" ? "active" : ""}
+                className={
+                  planType === "unlimited" ? "active" : ""
+                }
                 onClick={() => {
                   setPlanType("unlimited");
                   setSelectedPlan(null);
@@ -272,6 +565,19 @@ export default function EsimPage() {
             </div>
           </div>
 
+          {destination.isRegional && (
+            <details className="sje-coverage">
+              <summary>
+                Coverage:{" "}
+                {destination.supportedCountries.length} countries
+              </summary>
+
+              <p>
+                {destination.supportedCountries.join(", ")}
+              </p>
+            </details>
+          )}
+
           {loading && (
             <div className="sje-message" role="status">
               Loading available plans...
@@ -281,87 +587,113 @@ export default function EsimPage() {
           {error && (
             <div className="sje-message" role="alert">
               <p>{error}</p>
+
               <button
                 className="sje-button"
-                onClick={() => setRetry((value) => value + 1)}
+                onClick={() =>
+                  setRetry((value) => value + 1)
+                }
               >
                 Try again
               </button>
             </div>
           )}
 
-          {!loading && !error && filteredPackages.length === 0 && (
-            <div className="sje-message">
-              No plans available in this category.
-            </div>
-          )}
-
-          {!loading && !error && filteredPackages.length > 0 && (
-            <>
-              <p className="sje-count">
-                {filteredPackages.length} available plans
-              </p>
-
-              <div className="sje-plan-grid">
-                {filteredPackages.map((plan) => (
-                  <article
-                    key={plan.id}
-                    className={`sje-plan ${
-                      selectedPlan?.id === plan.id ? "selected" : ""
-                    }`}
-                  >
-                    <span className="sje-plan-label">
-                      {destination.name}
-                    </span>
-
-                    <h3>
-                      {plan.dataLimitInGB === -1
-                        ? "Unlimited"
-                        : `${plan.dataLimitInGB} GB`}
-                    </h3>
-
-                    <div className="sje-validity">
-                      {formatValidity(plan)}
-                    </div>
-                    <div className="sje-price">
-                      {formatPrice(plan)}
-                    </div>
-                    <div className="sje-plan-details">
-                      <span>Mobile data</span>
-                      <span>Digital eSIM</span>
-                    </div>
-
-                    <button
-                      type="button"
-                      className="sje-button"
-                      aria-pressed={selectedPlan?.id === plan.id}
-                      onClick={() => setSelectedPlan(plan)}
-                    >
-                      {selectedPlan?.id === plan.id
-                        ? "Selected"
-                        : "Select plan"}
-                    </button>
-                  </article>
-                ))}
+          {!loading &&
+            !error &&
+            filteredPackages.length === 0 && (
+              <div className="sje-message">
+                No plans available in this category.
               </div>
-            </>
-          )}
+            )}
+
+          {!loading &&
+            !error &&
+            filteredPackages.length > 0 && (
+              <>
+                <p className="sje-count">
+                  {filteredPackages.length} available plans
+                </p>
+
+                <div className="sje-plan-grid">
+                  {filteredPackages.map((plan) => (
+                    <article
+                      key={plan.id}
+                      className={`sje-plan ${
+                        selectedPlan?.id === plan.id
+                          ? "selected"
+                          : ""
+                      }`}
+                    >
+                      <span className="sje-plan-label">
+                        {destination.name}
+                      </span>
+
+                      <h3>
+                        {plan.dataLimitInGB === -1
+                          ? "Unlimited"
+                          : `${plan.dataLimitInGB} GB`}
+                      </h3>
+
+                      <div className="sje-validity">
+                        {formatValidity(plan)}
+                      </div>
+
+                      <div className="sje-price">
+                        {formatPrice(plan)}
+                      </div>
+
+                      <div className="sje-plan-details">
+                        <span>Mobile data</span>
+                        <span>Digital eSIM</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="sje-button"
+                        aria-pressed={
+                          selectedPlan?.id === plan.id
+                        }
+                        onClick={() =>
+                          setSelectedPlan(plan)
+                        }
+                      >
+                        {selectedPlan?.id === plan.id
+                          ? "Selected"
+                          : "Select plan"}
+                      </button>
+                    </article>
+                  ))}
+                </div>
+              </>
+            )}
 
           {selectedPlan && (
-            <div className="sje-selection" aria-live="polite">
-              <span className="sje-eyebrow">YOUR SELECTED PLAN</span>
+            <div
+              className="sje-selection"
+              aria-live="polite"
+            >
+              <span className="sje-eyebrow">
+                YOUR SELECTED PLAN
+              </span>
 
               <h3>
-                {destination.flag} {destination.name} ·{" "}
+                <DestinationFlag
+                  key={destination.code}
+                  destination={destination}
+                />{" "}
+                {destination.name} ·{" "}
                 {selectedPlan.dataLimitInGB === -1
                   ? "Unlimited"
                   : `${selectedPlan.dataLimitInGB} GB`}
               </h3>
 
               <p>{formatValidity(selectedPlan)}</p>
+
               <div className="sje-price">
-                 {formatPrice(selectedPlan)}
+                {formatPrice(selectedPlan)}
               </div>
+
               <button className="sje-button" disabled>
                 Checkout coming soon
               </button>
@@ -381,22 +713,27 @@ export default function EsimPage() {
             <article>
               <span>01</span>
               <h3>Choose your destination</h3>
-              <p>Find a data plan that suits your journey.</p>
+              <p>
+                Find a data plan that suits your journey.
+              </p>
             </article>
 
             <article>
               <span>02</span>
               <h3>Install your eSIM</h3>
               <p>
-                Once purchasing is enabled, install using your
-                activation QR code.
+                Once purchasing is enabled, install using
+                your activation QR code.
               </p>
             </article>
 
             <article>
               <span>03</span>
               <h3>Stay connected</h3>
-              <p>Use your eSIM according to your plan instructions.</p>
+              <p>
+                Use your eSIM according to your plan
+                instructions.
+              </p>
             </article>
           </div>
 
@@ -410,10 +747,15 @@ export default function EsimPage() {
         <span>
           © {new Date().getFullYear()} Safe Journey Club Limited
         </span>
-        <a href="mailto:info@safejourney.club">Contact us</a>
+
+        <a href="mailto:info@safejourney.club">
+          Contact us
+        </a>
+
         <a href="/club#privacy">Privacy</a>
         <a href="/club#terms">Terms</a>
       </footer>
     </div>
   );
 }
+

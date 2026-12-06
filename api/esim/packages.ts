@@ -124,7 +124,7 @@ export default async function handler(
       requestUrl.searchParams.get("destination") ?? "IRL"
     ).trim().toUpperCase();
 
-    if (!/^[A-Z]{2,3}$/.test(destination)) {
+    if (!/^[A-Z0-9_-]{2,40}$/.test(destination)) {
       res.statusCode = 400;
       return res.end(JSON.stringify({
         error: "Invalid destination"
