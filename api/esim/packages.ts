@@ -20,7 +20,33 @@ type PackagesResponse = {
   packages: CelitechPackage[];
   afterCursor: string | null;
 };
+function getRetailPrice(priceInCents: number): number {
+  const markupPercent = Number(
+    process.env.ESIM_MARKUP_PERCENT ?? "10"
+  );
 
+  const minMarkupCents = Number(
+    process.env.ESIM_MIN_MARKUP_CENTS ?? "50"
+  );
+
+  if (
+    !Number.isSafeInteger(priceInCents) ||
+    priceInCents <= 0 ||
+    !Number.isFinite(markupPercent) ||
+    markupPercent < 0 ||
+    !Number.isSafeInteger(minMarkupCents) ||
+    minMarkupCents < 0
+  ) {
+    throw new Error("Invalid pricing configuration");
+  }
+
+  const markup = Math.max(
+    Math.ceil(priceInCents * markupPercent / 100),
+    minMarkupCents
+  );
+
+  return priceInCents + markup;
+}
 let cachedToken = "";
 let tokenExpiresAt = 0;
 
@@ -145,13 +171,15 @@ export default async function handler(
     }
 
     const packages = data.packages.map((item) => ({
-      id: item.id,
-      destination: item.destination,
-      destinationISO2: item.destinationISO2,
-      dataLimitInGB: item.dataLimitInGB,
-      minDays: item.minDays,
-      maxDays: item.maxDays
-    }));
+  id: item.id,
+  destination: item.destination,
+  destinationISO2: item.destinationISO2,
+  dataLimitInGB: item.dataLimitInGB,
+  minDays: item.minDays,
+  maxDays: item.maxDays,
+  retailPriceInCents: getRetailPrice(item.priceInCents),
+  currency: "USD"
+}));
 
     res.setHeader(
       "Cache-Control",
