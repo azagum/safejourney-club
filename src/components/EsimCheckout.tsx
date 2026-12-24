@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 
 interface CheckoutPlan {
@@ -15,14 +14,6 @@ interface EsimCheckoutProps {
   plan: CheckoutPlan;
 }
 
-function localDate(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
-
 function addDays(date: string, days: number): string {
   const value = new Date(`${date}T00:00:00Z`);
 
@@ -34,16 +25,18 @@ function addDays(date: string, days: number): string {
 function countDays(start: string, end: string): number {
   return Math.round(
     (Date.parse(end) - Date.parse(start)) / 86400000
-  );
+  ) + 1;
 }
 
 export default function EsimCheckout({
   plan,
 }: EsimCheckoutProps) {
-  const today = localDate(new Date());
+  const today = new Date().toISOString().slice(0, 10);
 
   const maxStart = new Date();
-  maxStart.setFullYear(maxStart.getFullYear() + 1);
+  maxStart.setUTCFullYear(maxStart.getUTCFullYear() + 1);
+
+  const maxStartDate = maxStart.toISOString().slice(0, 10);
 
   const minDays = Math.max(1, plan.minDays);
   const maxDays = plan.maxDays;
@@ -53,7 +46,7 @@ export default function EsimCheckout({
   const [startDate, setStartDate] = useState(today);
 
   const [endDate, setEndDate] = useState(
-    addDays(today, maxDays)
+    addDays(today, maxDays - 1)
   );
 
   const [email, setEmail] = useState("");
@@ -63,7 +56,7 @@ export default function EsimCheckout({
 
   const validDates =
     startDate >= today &&
-    startDate <= localDate(maxStart) &&
+    startDate <= maxStartDate &&
     Number.isInteger(days) &&
     days >= minDays &&
     days <= maxDays;
@@ -92,7 +85,7 @@ export default function EsimCheckout({
     if (!value) return;
 
     setStartDate(value);
-    setEndDate(addDays(value, maxDays));
+    setEndDate(addDays(value, maxDays - 1));
   }
 
   return (
@@ -107,7 +100,7 @@ export default function EsimCheckout({
             type="date"
             value={startDate}
             min={today}
-            max={localDate(maxStart)}
+            max={maxStartDate}
             onChange={(event) =>
               changeStartDate(event.target.value)
             }
@@ -121,8 +114,8 @@ export default function EsimCheckout({
           <input
             type="date"
             value={endDate}
-            min={addDays(startDate, minDays)}
-            max={addDays(startDate, maxDays)}
+            min={addDays(startDate, minDays - 1)}
+            max={addDays(startDate, maxDays - 1)}
             readOnly={exactDuration}
             onChange={(event) =>
               setEndDate(event.target.value)
@@ -141,7 +134,7 @@ export default function EsimCheckout({
         aria-live="polite"
       >
         {validDates
-          ? `✓ ${days} days — within selected plan`
+          ? `✓ ${days} ${days === 1 ? "day" : "days"} — within selected plan`
           : `Please select a period of ${minDays}–${maxDays} days.`}
       </div>
 
@@ -201,3 +194,4 @@ export default function EsimCheckout({
     </div>
   );
 }
+
