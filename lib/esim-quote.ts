@@ -77,7 +77,7 @@ export async function getEsimQuote(
     maxStart.getUTCFullYear() + 1
   );
 
-  const days = (end - start) / 86400000;
+  const days = (end - start) / 86400000 + 1;
 
   if (
     start < today.getTime() ||
