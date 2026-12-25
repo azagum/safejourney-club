@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface CheckoutPlan {
   id: string;
@@ -12,6 +12,31 @@ interface CheckoutPlan {
 
 interface EsimCheckoutProps {
   plan: CheckoutPlan;
+}
+
+interface Quote {
+  packageId: string;
+  destination: string;
+  startDate: string;
+  endDate: string;
+  amountCents: number;
+  currency: string;
+}
+
+interface QuoteResponse {
+  success: boolean;
+  quote?: Quote;
+  checkoutEnabled?: boolean;
+  error?: string;
+}
+
+interface CheckoutResponse {
+  success: boolean;
+  orderId?: string;
+  checkoutUrl?: string;
+  amountCents?: number;
+  currency?: string;
+  error?: string;
 }
 
 function addDays(date: string, days: number): string {
@@ -52,6 +77,18 @@ export default function EsimCheckout({
   const [email, setEmail] = useState("");
   const [compatible, setCompatible] = useState(false);
 
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [checkoutEnabled, setCheckoutEnabled] =
+    useState(false);
+
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState("");
+
+  const [submitting, setSubmitting] = useState(false);
+  const [checkoutError, setCheckoutError] = useState("");
+
+  const submitLock = useRef(false);
+
   const days = countDays(startDate, endDate);
 
   const validDates =
@@ -62,30 +99,271 @@ export default function EsimCheckout({
     days <= maxDays;
 
   const validEmail =
+    email.trim().length <= 254 &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
+  const currentQuote =
+    quote &&
+    quote.packageId === plan.id &&
+    quote.destination === plan.destination &&
+    quote.startDate === startDate &&
+    quote.endDate === endDate
+      ? quote
+      : null;
+
+  const amountCents =
+    currentQuote?.amountCents ??
+    plan.retailPriceInCents;
+
+  const currency =
+    currentQuote?.currency ??
+    plan.currency ??
+    "USD";
+
   const validPrice =
-    Number.isSafeInteger(plan.retailPriceInCents) &&
-    plan.retailPriceInCents > 0;
+    Number.isSafeInteger(amountCents) &&
+    amountCents > 0 &&
+    currency === "USD";
 
   const ready =
     validDates &&
     validEmail &&
     compatible &&
-    validPrice;
+    validPrice &&
+    currentQuote !== null &&
+    !quoteLoading &&
+    !quoteError;
 
   const price = validPrice
     ? new Intl.NumberFormat("en-US", {
         style: "currency",
-        currency: plan.currency || "USD",
-      }).format(plan.retailPriceInCents / 100)
+        currency,
+      }).format(amountCents / 100)
     : "Price unavailable";
 
+  useEffect(() => {
+    const controller = new AbortController();
+
+    setQuote(null);
+    setCheckoutEnabled(false);
+    setQuoteError("");
+    setCheckoutError("");
+
+    if (!validDates) {
+      setQuoteLoading(false);
+      return;
+    }
+
+    setQuoteLoading(true);
+
+    async function loadQuote() {
+      try {
+        const params = new URLSearchParams({
+          packageId: plan.id,
+          destination: plan.destination,
+          startDate,
+          endDate,
+        });
+
+        const response = await fetch(
+          `/api/esim/quote?${params.toString()}`,
+          {
+            signal: controller.signal,
+            cache: "no-store",
+          }
+        );
+
+        const data =
+          (await response.json()) as QuoteResponse;
+
+        if (
+          !response.ok ||
+          !data.success ||
+          !data.quote
+        ) {
+          throw new Error(
+            data.error || "Unable to verify eSIM price."
+          );
+        }
+
+        const result = data.quote;
+
+        if (
+          result.packageId !== plan.id ||
+          result.destination !== plan.destination ||
+          result.startDate !== startDate ||
+          result.endDate !== endDate ||
+          !Number.isSafeInteger(result.amountCents) ||
+          result.amountCents <= 0 ||
+          result.currency !== "USD"
+        ) {
+          throw new Error("Invalid price confirmation.");
+        }
+
+        if (!controller.signal.aborted) {
+          setQuote(result);
+          setCheckoutEnabled(
+            data.checkoutEnabled === true
+          );
+        }
+
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setQuoteError(
+            error instanceof Error
+              ? error.message
+              : "Unable to verify eSIM price."
+          );
+        }
+
+      } finally {
+        if (!controller.signal.aborted) {
+          setQuoteLoading(false);
+        }
+      }
+    }
+
+    const timer = window.setTimeout(loadQuote, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+
+  }, [
+    plan.id,
+    plan.destination,
+    startDate,
+    endDate,
+    validDates,
+  ]);
+
   function changeStartDate(value: string) {
-    if (!value) return;
+    if (!value || submitting) return;
 
     setStartDate(value);
     setEndDate(addDays(value, maxDays - 1));
+  }
+
+  async function startCheckout() {
+    if (
+      !ready ||
+      !checkoutEnabled ||
+      !currentQuote ||
+      submitLock.current
+    ) {
+      return;
+    }
+
+    submitLock.current = true;
+    setSubmitting(true);
+    setCheckoutError("");
+
+    try {
+      const payload = {
+        packageId: plan.id,
+        destination: plan.destination,
+        startDate,
+        endDate,
+        email: email.trim(),
+        expectedAmountCents: currentQuote.amountCents,
+        compatible: true,
+      };
+
+      const fingerprint = JSON.stringify(payload);
+
+      const storageKey =
+        "safejourney-esim-checkout-request";
+
+      const saved = sessionStorage.getItem(storageKey);
+
+      let requestId: string;
+
+      if (saved) {
+        const previous = JSON.parse(saved) as {
+          requestId: string;
+          fingerprint: string;
+        };
+
+        if (previous.fingerprint !== fingerprint) {
+          throw new Error(
+            "A previous checkout is still pending. " +
+            "Restore your original travel details or " +
+            "contact support before starting another order."
+          );
+        }
+
+        requestId = previous.requestId;
+
+      } else {
+        requestId = crypto.randomUUID();
+
+        sessionStorage.setItem(
+          storageKey,
+          JSON.stringify({
+            requestId,
+            fingerprint,
+          })
+        );
+      }
+
+      const response = await fetch(
+        "/api/esim/create-order",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            ...payload,
+            requestId,
+          }),
+          signal: AbortSignal.timeout(30000),
+        }
+      );
+
+      const data =
+        (await response.json()) as CheckoutResponse;
+
+      if (
+        !response.ok ||
+        !data.success ||
+        !data.checkoutUrl ||
+        !data.orderId
+      ) {
+        throw new Error(
+          data.error || "Unable to start checkout."
+        );
+      }
+
+      if (
+        data.amountCents !== currentQuote.amountCents ||
+        data.currency !== currentQuote.currency
+      ) {
+        throw new Error("Checkout amount mismatch.");
+      }
+
+      const checkoutUrl = new URL(data.checkoutUrl);
+
+      if (
+        checkoutUrl.protocol !== "https:" ||
+        checkoutUrl.hostname !== "checkout.revolut.com"
+      ) {
+        throw new Error("Invalid payment checkout URL.");
+      }
+
+      window.location.assign(checkoutUrl.href);
+
+    } catch (error) {
+      setCheckoutError(
+        error instanceof Error
+          ? error.message
+          : "Unable to start checkout."
+      );
+
+      submitLock.current = false;
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -101,6 +379,7 @@ export default function EsimCheckout({
             value={startDate}
             min={today}
             max={maxStartDate}
+            disabled={submitting}
             onChange={(event) =>
               changeStartDate(event.target.value)
             }
@@ -117,6 +396,7 @@ export default function EsimCheckout({
             min={addDays(startDate, minDays - 1)}
             max={addDays(startDate, maxDays - 1)}
             readOnly={exactDuration}
+            disabled={submitting}
             onChange={(event) =>
               setEndDate(event.target.value)
             }
@@ -146,6 +426,7 @@ export default function EsimCheckout({
           placeholder="you@example.com"
           autoComplete="email"
           value={email}
+          disabled={submitting}
           onChange={(event) =>
             setEmail(event.target.value)
           }
@@ -162,6 +443,7 @@ export default function EsimCheckout({
         <input
           type="checkbox"
           checked={compatible}
+          disabled={submitting}
           onChange={(event) =>
             setCompatible(event.target.checked)
           }
@@ -174,24 +456,57 @@ export default function EsimCheckout({
 
       <div className="sje-checkout-total">
         <span>Total</span>
-        <strong>{price}</strong>
+        <strong>
+          {quoteLoading ? "Checking price..." : price}
+        </strong>
       </div>
+
+      {quoteError && (
+        <div
+          className="sje-checkout-error"
+          role="alert"
+        >
+          {quoteError}
+        </div>
+      )}
+
+      {checkoutError && (
+        <div
+          className="sje-checkout-error"
+          role="alert"
+        >
+          {checkoutError}
+        </div>
+      )}
 
       <button
         type="button"
         className="sje-button"
-        disabled
+        disabled={
+          !ready ||
+          !checkoutEnabled ||
+          submitting
+        }
+        onClick={startCheckout}
       >
-        {ready
-          ? "Checkout coming soon"
-          : "Complete your travel details"}
+        {submitting
+          ? "Opening secure checkout..."
+          : quoteLoading
+            ? "Checking price..."
+            : !ready
+              ? "Complete your travel details"
+              : !checkoutEnabled
+                ? "Checkout coming soon"
+                : `Pay ${price}`}
       </button>
 
       <p className="sje-checkout-note">
-        Online purchasing is not yet available.
-        No payment will be taken.
+        {checkoutEnabled
+          ? "Secure payment powered by Revolut."
+          : "Online purchasing is not yet available. No payment will be taken."}
       </p>
     </div>
   );
 }
+
 
