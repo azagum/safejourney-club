@@ -11,6 +11,11 @@ export interface RevolutOrder {
   amount: number;
   currency: string;
   checkout_url?: string;
+  outstanding_amount?: number;
+  refunded_amount?: number;
+  merchant_order_data?: {
+    reference?: string;
+  };
 }
 
 export function isCheckoutEnabled(): boolean {

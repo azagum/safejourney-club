@@ -12,6 +12,8 @@ import { Buffer } from "node:buffer";
 import process from "node:process";
 import { confirmEsimPayment } from "../../lib/esim-payment.js";
 import { fulfillEsimOrder } from "../../lib/esim-fulfillment.js";
+import { findEsimOrderByRevolutId } from "../../lib/esim-orders.js";
+import { getRevolutOrder } from "../../lib/revolut.js";
 const MAX_BODY_SIZE = 65536;
 const TIMESTAMP_TOLERANCE = 5 * 60 * 1000;
 
@@ -157,7 +159,32 @@ if (typeof event.order_id !== "string") {
     error: "Invalid order ID"
   }));
 }
+const localOrder = await findEsimOrderByRevolutId(
+  event.order_id
+);
 
+if (!localOrder) {
+  const remoteOrder = await getRevolutOrder(
+    event.order_id
+  );
+
+  const reference =
+    remoteOrder.merchant_order_data?.reference;
+
+  console.warn(
+    "Unmatched Revolut order requires reconciliation",
+    {
+      orderId: remoteOrder.id,
+      hasReference: Boolean(reference)
+    }
+  );
+
+  res.statusCode = 503;
+
+  return res.end(JSON.stringify({
+    error: "Order requires reconciliation"
+  }));
+}
 const payment = await confirmEsimPayment(
   event.order_id
 );

@@ -45,12 +45,30 @@ export async function confirmEsimPayment(
     throw new Error("Payment details mismatch");
   }
 
+  if (
+    payment.merchant_order_data?.reference !== order.id
+  ) {
+    throw new Error("Merchant order reference mismatch");
+  }
+
   if (payment.state !== "completed") {
     return {
       orderId: order.id,
       paid: false,
       alreadyPaid: false
     };
+  }
+
+  if (payment.outstanding_amount !== 0) {
+    throw new Error(
+      "Payment has an outstanding or unverified amount"
+    );
+  }
+
+  if (payment.refunded_amount !== 0) {
+    throw new Error(
+      "Payment has a refunded or unverified amount"
+    );
   }
 
   if (order.payment_status === "paid") {

@@ -132,3 +132,17 @@ export async function saveOrderError(
     WHERE id = ${orderId}::uuid
   `;
 }
+export async function findEsimOrderByRevolutId(
+  revolutOrderId: string
+): Promise<EsimOrder | null> {
+  const sql = getDb();
+
+  const rows = await sql`
+    SELECT *
+    FROM public.esim_orders
+    WHERE revolut_order_id = ${revolutOrderId}
+    LIMIT 1
+  `;
+
+  return (rows[0] as EsimOrder | undefined) ?? null;
+}
