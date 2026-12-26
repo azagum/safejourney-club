@@ -18,6 +18,8 @@ import {
   isCheckoutEnabled
 } from "../../lib/revolut.js";
 
+import { hasCheckoutAccess } from "../../lib/esim-test-access.js";
+
 const MAX_BODY_SIZE = 8192;
 
 async function readBody(
@@ -95,6 +97,15 @@ export default async function handler(
   }
 
   try {
+    
+    if (!hasCheckoutAccess(req.headers["x-esim-test-key"])) {
+  res.statusCode = 403;
+
+  return res.end(JSON.stringify({
+    success: false,
+    error: "Checkout access denied"
+  }));
+}
     const input = await readBody(req);
 
     const result = await startEsimCheckout(input);

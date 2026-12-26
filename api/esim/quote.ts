@@ -7,7 +7,7 @@ import {
   getEsimQuote,
   QuoteError
 } from "../../lib/esim-quote.js";
-import { isCheckoutEnabled } from "../../lib/revolut.js";
+import { hasCheckoutAccess } from "../../lib/esim-test-access.js";
 
 export default async function handler(
   req: IncomingMessage,
@@ -70,7 +70,9 @@ export default async function handler(
     return res.end(JSON.stringify({
       success: true,
       quote,
-      checkoutEnabled: isCheckoutEnabled()
+      checkoutEnabled: hasCheckoutAccess(
+  req.headers["x-esim-test-key"]
+)
     }));
 
   } catch (error) {

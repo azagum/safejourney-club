@@ -89,6 +89,14 @@ export default function EsimCheckout({
 
   const submitLock = useRef(false);
 
+  const [testAccessKey] = useState(() => {
+    if (window.location.hash !== "#esim-test") {
+      return "";
+    }
+
+    return window.prompt("Enter private checkout access key") ?? "";
+  });
+
   const days = countDays(startDate, endDate);
 
   const validDates =
@@ -170,6 +178,9 @@ export default function EsimCheckout({
           {
             signal: controller.signal,
             cache: "no-store",
+            headers: testAccessKey
+              ? { "x-esim-test-key": testAccessKey }
+              : {},
           }
         );
 
@@ -236,6 +247,7 @@ export default function EsimCheckout({
     startDate,
     endDate,
     validDates,
+    testAccessKey,
   ]);
 
   function changeStartDate(value: string) {
@@ -313,6 +325,9 @@ export default function EsimCheckout({
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            ...(testAccessKey
+              ? { "x-esim-test-key": testAccessKey }
+              : {}),
           },
           body: JSON.stringify({
             ...payload,
@@ -508,5 +523,3 @@ export default function EsimCheckout({
     </div>
   );
 }
-
-
