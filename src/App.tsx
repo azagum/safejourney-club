@@ -1,14 +1,12 @@
 import { useState } from "react";
 import { useEffect } from "react";
 // later: useEffect(() => { if (externalCycle) setCycle(externalCycle); }, [externalCycle]);
-import ClubProgressJar from "./components/ClubProgressJar";<ClubProgressJar
-  showDemoControls={true}
-  memberContribution={3}
-  memberEligible={true}/>
+import ClubProgressJar from "./components/ClubProgressJar";
 import UaClubPage from "./UaClubPage";
 import InsuranceUaPage from "./InsuranceUa";
 import VitrinePage from "./VitrinePage";
 import EsimPage from "./EsimPage";
+import EsimOrderPage from "./EsimOrderPage";
 import CookieBanner from "./CookieBanner";
 import "./index.css";
 
@@ -1382,10 +1380,8 @@ export default function App(): React.JSX.Element {
   const [initialModalTab, setInitialModalTab] = useState<"TERMS" | "PRIVACY">("TERMS");
   const [isCookieOpen, setIsCookieOpen] = useState(false);
   const path = window.location.pathname;
-  if (path === "/" || path === "") {
-  return <VitrinePage />;
-}
 useEffect(() => {
+  if (path === "/" || path === "" || path === "/esim/order" || path === "/esim/order/") return;
   const checkUrl = () => {
     const hash = window.location.hash;
     if (hash === "#privacy") {
@@ -1426,7 +1422,7 @@ if (changed) {
   checkUrl();
   window.addEventListener("hashchange", checkUrl);
   return () => window.removeEventListener("hashchange", checkUrl);
-}, []);
+}, [path]);
 
   const handleOpenJoin = (tier: string) => {
     setSelectedTier(tier);
@@ -1438,6 +1434,8 @@ if (changed) {
     setInitialModalTab(tab);
     setIsTermsOpen(true);
   };
+  if (path === "/" || path === "") return <VitrinePage />;
+  if (path === "/esim/order" || path === "/esim/order/") return <EsimOrderPage />;
 // Сторінка страхування UA — окремий екран, головну не чіпаємо
   if (window.location.pathname === "/insurance-ua") {
     return <InsuranceUaPage />;

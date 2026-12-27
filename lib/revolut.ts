@@ -116,6 +116,7 @@ export async function createRevolutOrder(
       amount: input.amountCents,
       currency: input.currency,
       description: input.description,
+      redirect_url: `https://safejourney.club/esim/order?order=${encodeURIComponent(input.orderId)}`,
       capture_mode: "automatic",
       customer: {
         email: input.email
