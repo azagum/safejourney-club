@@ -1,3 +1,5 @@
+import process from "node:process";
+import { getCheckoutMode } from "./esim-test-access.js";
 import {
   getEsimQuote,
   QuoteError
@@ -159,7 +161,15 @@ export async function startEsimCheckout(
       503
     );
   }
-
+  if (
+    getCheckoutMode() !== "private" ||
+    process.env.ESIM_FULFILLMENT_ENABLED !== "true"
+  ) {
+    throw new CheckoutError(
+      "Private test checkout is unavailable",
+      503
+    );
+  }
   validateInput(input);
 
   const normalizedInput: CheckoutInput = {
@@ -203,7 +213,18 @@ export async function startEsimCheckout(
       409
     );
   }
-
+  if (
+    quote.destination !== "IRL" ||
+    quote.dataLimitInGB !== 1 ||
+    quote.days !== 30 ||
+    quote.amountCents !== 450 ||
+    quote.currency !== "USD"
+  ) {
+    throw new CheckoutError(
+      "Only the Ireland 1 GB test package is available",
+      403
+    );
+  }
   const { order, created } = await createEsimOrder(
     normalizedInput.requestId,
     normalizedInput.email,
@@ -217,10 +238,7 @@ export async function startEsimCheckout(
     );
   }
 
-  const dataDescription =
-    quote.dataLimitInGB === -1
-      ? "Unlimited"
-      : `${quote.dataLimitInGB} GB`;
+  const dataDescription = `${quote.dataLimitInGB} GB`;
 
   try {
     const revolutOrder = await createRevolutOrder({
