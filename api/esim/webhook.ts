@@ -12,7 +12,11 @@ import { Buffer } from "node:buffer";
 import process from "node:process";
 import { confirmEsimPayment } from "../../lib/esim-payment.js";
 import { fulfillEsimOrder } from "../../lib/esim-fulfillment.js";
-import { findEsimOrderByRevolutId } from "../../lib/esim-orders.js";
+import {
+  findEsimOrderByRevolutId,
+  findEsimOrderById,
+  saveRevolutOrder
+} from "../../lib/esim-orders.js";
 import { getRevolutOrder } from "../../lib/revolut.js";
 const MAX_BODY_SIZE = 65536;
 const TIMESTAMP_TOLERANCE = 5 * 60 * 1000;
@@ -171,19 +175,57 @@ if (!localOrder) {
   const reference =
     remoteOrder.merchant_order_data?.reference;
 
-  console.warn(
-    "Unmatched Revolut order requires reconciliation",
-    {
-      orderId: remoteOrder.id,
-      hasReference: Boolean(reference)
-    }
+  const recoveredOrder =
+    typeof reference === "string"
+      ? await findEsimOrderById(reference)
+      : null;
+
+  if (
+    !recoveredOrder ||
+    remoteOrder.id !== event.order_id ||
+    remoteOrder.amount !== recoveredOrder.amount_cents ||
+    remoteOrder.currency !== recoveredOrder.currency ||
+    remoteOrder.state !== "completed" ||
+    remoteOrder.outstanding_amount !== 0 ||
+    remoteOrder.refunded_amount !== 0 ||
+    recoveredOrder.payment_status !== "pending" ||
+    (
+      recoveredOrder.revolut_order_id !== null &&
+      recoveredOrder.revolut_order_id !== remoteOrder.id
+    ) ||
+    !remoteOrder.checkout_url
+  ) {
+    console.warn(
+      "Revolut order requires manual reconciliation"
+    );
+
+    res.statusCode = 503;
+
+    return res.end(JSON.stringify({
+      error: "Order requires reconciliation"
+    }));
+  }
+
+  const checkoutUrl = new URL(
+    remoteOrder.checkout_url
   );
 
-  res.statusCode = 503;
+  if (
+    checkoutUrl.protocol !== "https:" ||
+    checkoutUrl.hostname !== "checkout.revolut.com"
+  ) {
+    res.statusCode = 503;
 
-  return res.end(JSON.stringify({
-    error: "Order requires reconciliation"
-  }));
+    return res.end(JSON.stringify({
+      error: "Invalid recovered checkout URL"
+    }));
+  }
+
+  await saveRevolutOrder(
+    recoveredOrder.id,
+    remoteOrder.id,
+    remoteOrder.checkout_url
+  );
 }
 const payment = await confirmEsimPayment(
   event.order_id

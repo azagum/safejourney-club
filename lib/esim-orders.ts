@@ -146,3 +146,24 @@ export async function findEsimOrderByRevolutId(
 
   return (rows[0] as EsimOrder | undefined) ?? null;
 }
+export async function findEsimOrderById(
+  orderId: string
+): Promise<EsimOrder | null> {
+  if (
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+      .test(orderId)
+  ) {
+    return null;
+  }
+
+  const sql = getDb();
+
+  const rows = await sql`
+    SELECT *
+    FROM public.esim_orders
+    WHERE id = ${orderId}::uuid
+    LIMIT 1
+  `;
+
+  return (rows[0] as EsimOrder | undefined) ?? null;
+}
