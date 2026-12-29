@@ -216,7 +216,7 @@ export async function startEsimCheckout(
   if (
     quote.destination !== "IRL" ||
     quote.dataLimitInGB !== 1 ||
-    quote.days !== 30 ||
+    quote.days !== 7 ||
     quote.amountCents !== 450 ||
     quote.currency !== "USD"
   ) {
