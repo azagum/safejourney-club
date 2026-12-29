@@ -45,7 +45,7 @@ export default async function handler(
       provider: "Neon PostgreSQL",
       table: "esim_orders",
       tableExists,
-      checkoutEnabled: false
+      checkoutEnabled: process.env.ESIM_CHECKOUT_ENABLED === "true"
     }));
 
   } catch {
